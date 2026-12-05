@@ -1,0 +1,1502 @@
+openapi: 3.0.3
+info:
+  title: CTED RFID Attendance System API
+  description: |
+    REST API for College of Teacher Education RFID Attendance System.
+    
+    ## Authentication
+    This API uses JWT Bearer tokens for authentication. Include the token in the Authorization header:
+    `Authorization: Bearer <your_token>`
+    
+    ## Roles
+    - **Admin**: Full system access
+    - **Faculty**: Access to assigned classes and attendance marking
+    - **Student**: Access to personal attendance and profile
+    
+    ## Common Status Codes
+    - `200`: Success
+    - `400`: Bad Request - Missing or invalid parameters
+    - `401`: Unauthorized - Missing or invalid token
+    - `403`: Forbidden - Insufficient permissions
+    - `404`: Not Found - Resource not found
+    - `409`: Conflict - Duplicate or conflicting data
+    - `429`: Too Many Requests - Rate limit exceeded
+    - `500`: Internal Server Error
+  version: 1.0.0
+  contact:
+    name: CTED RFID System Support
+    email: admin@cted.edu.ph
+  license:
+    name: Proprietary
+    url: https://cted.edu.ph
+
+servers:
+  - url: https://api.cted.edu.ph/api
+    description: Production Server
+  - url: http://localhost:3000/api
+    description: Development Server
+
+tags:
+  - name: Authentication
+    description: Login, Registration, and Logout endpoints
+  - name: RFID
+    description: RFID card tap processing
+  - name: Student Portal
+    description: Student dashboard endpoints
+  - name: Faculty Portal
+    description: Faculty class management endpoints
+  - name: Admin Portal
+    description: Administrator management endpoints
+  - name: Schedule Admin
+    description: Schedule and instructor management
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from /auth/login
+
+  schemas:
+    # ========== COMMON RESPONSES ==========
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation completed successfully
+      required:
+        - success
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+          example: Error description here
+      required:
+        - success
+        - message
+
+    # ========== USER SCHEMAS ==========
+    User:
+      type: object
+      properties:
+        user_id:
+          type: integer
+          example: 1
+        student_id:
+          type: string
+          example: "ADMIN-001"
+        first_name:
+          type: string
+          example: "System"
+        last_name:
+          type: string
+          example: "Admin"
+        email:
+          type: string
+          nullable: true
+          example: "admin@cted.edu.ph"
+        role:
+          type: string
+          enum: [admin, faculty, student]
+          example: "admin"
+        status:
+          type: string
+          enum: [pending, active, inactive]
+          example: "active"
+        is_active:
+          type: boolean
+          example: true
+
+    LoginRequest:
+      type: object
+      required:
+        - student_id
+        - password
+      properties:
+        student_id:
+          type: string
+          minLength: 3
+          maxLength: 20
+          pattern: "^[A-Za-z0-9\\-]{3,20}$"
+          example: "ADMIN-001"
+        password:
+          type: string
+          minLength: 8
+          format: password
+          example: "Earl123"
+
+    LoginResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Login successful."
+        token:
+          type: string
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        user:
+          $ref: '#/components/schemas/User'
+
+    RegisterRequest:
+      type: object
+      required:
+        - student_id
+        - first_name
+        - last_name
+        - password
+      properties:
+        student_id:
+          type: string
+          minLength: 3
+          maxLength: 20
+          pattern: "^[A-Za-z0-9\\-]{3,20}$"
+          example: "25-A-12345"
+        first_name:
+          type: string
+          maxLength: 80
+          example: "Juan"
+        last_name:
+          type: string
+          maxLength: 80
+          example: "Dela Cruz"
+        email:
+          type: string
+          format: email
+          nullable: true
+          example: "juan.delacruz@cted.edu.ph"
+        password:
+          type: string
+          minLength: 8
+          format: password
+          example: "Password123"
+        role:
+          type: string
+          enum: [student, instructor]
+          default: student
+          example: "student"
+        gender:
+          type: string
+          enum: [Male, Female, Other]
+          nullable: true
+        date_of_birth:
+          type: string
+          format: date
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        guardian_name:
+          type: string
+          nullable: true
+        contact_no:
+          type: string
+          nullable: true
+        department:
+          type: string
+          description: Required for instructor registration
+          nullable: true
+          example: "College of Teacher Education"
+        specialization:
+          type: string
+          nullable: true
+          example: "Mathematics Education"
+
+    # ========== RFID SCHEMAS ==========
+    RFIDTapRequest:
+      type: object
+      required:
+        - card_uid
+        - reader_code
+      properties:
+        card_uid:
+          type: string
+          maxLength: 50
+          example: "CARD-000001"
+        reader_code:
+          type: string
+          maxLength: 50
+          example: "RDR-CTE-101"
+
+    RFIDTapResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Juan Dela Cruz — PRESENT"
+        data:
+          type: object
+          properties:
+            log_id:
+              type: integer
+              example: 12345
+            student:
+              type: string
+              example: "Juan Dela Cruz"
+            student_id:
+              type: string
+              example: "25-A-12345"
+            subject:
+              type: string
+              example: "The Teaching Profession"
+            subject_code:
+              type: string
+              example: "EDUC101"
+            section:
+              type: string
+              example: "BSED-1A"
+            status:
+              type: string
+              enum: [present, late]
+              example: "present"
+            tap_time:
+              type: string
+              example: "08:02 AM"
+            session_id:
+              type: integer
+              example: 45
+            day_of_week:
+              type: string
+              example: "Monday"
+            is_weekend_session:
+              type: boolean
+              example: false
+
+    RFIDReader:
+      type: object
+      properties:
+        reader_id:
+          type: integer
+          example: 1
+        reader_code:
+          type: string
+          example: "RDR-CTE-101"
+        location:
+          type: string
+          example: "Room 101 — CTED Building"
+        is_active:
+          type: boolean
+          example: true
+        weekend_restricted:
+          type: boolean
+          example: false
+
+    # ========== ATTENDANCE SCHEMAS ==========
+    DashboardStats:
+      type: object
+      properties:
+        total_students:
+          type: integer
+          example: 156
+        present_today:
+          type: integer
+          example: 89
+        late_today:
+          type: integer
+          example: 12
+        sessions_today:
+          type: integer
+          example: 8
+
+    AttendanceLog:
+      type: object
+      properties:
+        log_id:
+          type: integer
+          example: 12345
+        tap_time:
+          type: string
+          format: date-time
+          example: "2025-01-15T08:02:00.000Z"
+        status:
+          type: string
+          enum: [present, late, absent]
+          example: "present"
+        card_uid:
+          type: string
+          example: "CARD-000001"
+        recorded_by:
+          type: string
+          enum: [rfid, manual]
+          example: "rfid"
+        user_id:
+          type: integer
+          example: 10
+        first_name:
+          type: string
+          example: "Juan"
+        last_name:
+          type: string
+          example: "Dela Cruz"
+        student_id:
+          type: string
+          example: "25-A-12345"
+        subject_code:
+          type: string
+          example: "EDUC101"
+        subject_name:
+          type: string
+          example: "The Teaching Profession"
+        section_name:
+          type: string
+          example: "BSED-1A"
+        session_date:
+          type: string
+          format: date
+          example: "2025-01-15"
+
+    StudentStats:
+      type: object
+      properties:
+        total_sessions:
+          type: integer
+          example: 45
+        present_count:
+          type: integer
+          example: 38
+        late_count:
+          type: integer
+          example: 5
+        absent_count:
+          type: integer
+          example: 2
+        attendance_rate:
+          type: number
+          format: float
+          example: 95.6
+
+    SubjectBreakdown:
+      type: object
+      properties:
+        subject_code:
+          type: string
+          example: "EDUC101"
+        subject_name:
+          type: string
+          example: "The Teaching Profession"
+        total:
+          type: integer
+          example: 15
+        present:
+          type: integer
+          example: 13
+        late:
+          type: integer
+          example: 1
+        absent:
+          type: integer
+          example: 1
+
+    # ========== SCHEDULE SCHEMAS ==========
+    Schedule:
+      type: object
+      properties:
+        schedule_id:
+          type: integer
+          example: 1
+        day_of_week:
+          type: string
+          enum: [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday]
+          example: "Monday"
+        start_time:
+          type: string
+          format: time
+          example: "08:00:00"
+        end_time:
+          type: string
+          format: time
+          example: "09:30:00"
+        late_minutes:
+          type: integer
+          example: 15
+        is_active:
+          type: boolean
+          example: true
+        is_weekend_session:
+          type: boolean
+          example: false
+        subject_id:
+          type: integer
+          example: 1
+        subject_code:
+          type: string
+          example: "EDUC101"
+        subject_name:
+          type: string
+          example: "The Teaching Profession"
+        section_id:
+          type: integer
+          example: 1
+        section_name:
+          type: string
+          example: "BSED-1A"
+        year_level:
+          type: integer
+          example: 1
+        course:
+          type: string
+          example: "Bachelor of Secondary Education"
+        reader_id:
+          type: integer
+          example: 1
+        reader_code:
+          type: string
+          example: "RDR-CTE-101"
+        room_location:
+          type: string
+          example: "Room 101 — CTED Building"
+        faculty_id:
+          type: integer
+          example: 2
+        faculty_name:
+          type: string
+          example: "Mark Mascardo"
+        enrolled_count:
+          type: integer
+          example: 35
+
+    CreateScheduleRequest:
+      type: object
+      required:
+        - subject_id
+        - section_id
+        - faculty_id
+        - reader_id
+        - day_of_week
+        - start_time
+        - end_time
+      properties:
+        subject_id:
+          type: integer
+          example: 1
+        section_id:
+          type: integer
+          example: 1
+        faculty_id:
+          type: integer
+          example: 2
+        reader_id:
+          type: integer
+          example: 1
+        day_of_week:
+          type: string
+          enum: [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday]
+          example: "Monday"
+        start_time:
+          type: string
+          format: time
+          example: "08:00:00"
+        end_time:
+          type: string
+          format: time
+          example: "09:30:00"
+        late_minutes:
+          type: integer
+          default: 15
+          example: 15
+        force_override:
+          type: boolean
+          default: false
+          description: "Force schedule creation even if conflicts exist"
+
+    UpdateScheduleRequest:
+      type: object
+      required:
+        - schedule_id
+      properties:
+        schedule_id:
+          type: integer
+          example: 1
+        subject_id:
+          type: integer
+          example: 1
+        section_id:
+          type: integer
+          example: 1
+        faculty_id:
+          type: integer
+          example: 2
+        reader_id:
+          type: integer
+          example: 1
+        day_of_week:
+          type: string
+          enum: [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday]
+          example: "Monday"
+        start_time:
+          type: string
+          format: time
+          example: "08:00:00"
+        end_time:
+          type: string
+          format: time
+          example: "09:30:00"
+        late_minutes:
+          type: integer
+          example: 15
+        is_active:
+          type: boolean
+          example: true
+        force_override:
+          type: boolean
+          default: false
+
+    # ========== INSTRUCTOR SCHEMAS ==========
+    Instructor:
+      type: object
+      properties:
+        instructor_id:
+          type: integer
+          example: 1
+        instructor_code:
+          type: string
+          example: "FAC-2025-0001"
+        full_name:
+          type: string
+          example: "Mark Mascardo"
+        department:
+          type: string
+          example: "College of Teacher Education"
+        specialization:
+          type: string
+          nullable: true
+          example: "Mathematics Education"
+        email:
+          type: string
+          format: email
+          nullable: true
+          example: "mark.mascardo@cted.edu.ph"
+        contact_no:
+          type: string
+          nullable: true
+          example: "09123456789"
+        rfid_uid:
+          type: string
+          nullable: true
+          example: "RFID-12345678"
+        rfid_assigned_at:
+          type: string
+          format: date-time
+          nullable: true
+        is_active:
+          type: boolean
+          example: true
+        user_id:
+          type: integer
+          nullable: true
+          example: 2
+        faculty_login_id:
+          type: string
+          nullable: true
+          example: "FAC-001"
+        active_schedules:
+          type: integer
+          example: 2
+
+    CreateInstructorRequest:
+      type: object
+      required:
+        - full_name
+        - department
+      properties:
+        full_name:
+          type: string
+          maxLength: 200
+          example: "Maria Santos"
+        department:
+          type: string
+          maxLength: 120
+          example: "College of Teacher Education"
+        specialization:
+          type: string
+          nullable: true
+          example: "English Language Teaching"
+        email:
+          type: string
+          format: email
+          nullable: true
+          example: "maria.santos@cted.edu.ph"
+        contact_no:
+          type: string
+          nullable: true
+          example: "09987654321"
+        rfid_uid:
+          type: string
+          nullable: true
+          example: "RFID-87654321"
+        user_id:
+          type: integer
+          nullable: true
+          description: "Link to existing user account"
+
+    # ========== CLASS SESSION SCHEMAS ==========
+    LiveSession:
+      type: object
+      properties:
+        session_id:
+          type: integer
+          example: 45
+        session_date:
+          type: string
+          format: date
+          example: "2025-01-15"
+        opened_at:
+          type: string
+          format: date-time
+          example: "2025-01-15T08:00:00.000Z"
+        status:
+          type: string
+          enum: [open, closed]
+          example: "open"
+        schedule_id:
+          type: integer
+          example: 1
+        day_of_week:
+          type: string
+          example: "Monday"
+        start_time:
+          type: string
+          format: time
+          example: "08:00:00"
+        end_time:
+          type: string
+          format: time
+          example: "09:30:00"
+        subject_code:
+          type: string
+          example: "EDUC101"
+        subject_name:
+          type: string
+          example: "The Teaching Profession"
+        section_name:
+          type: string
+          example: "BSED-1A"
+        reader_code:
+          type: string
+          example: "RDR-CTE-101"
+        room_location:
+          type: string
+          example: "Room 101"
+        faculty_name:
+          type: string
+          example: "Mark Mascardo"
+        tapped_count:
+          type: integer
+          example: 28
+        enrolled_count:
+          type: integer
+          example: 35
+
+    SessionStudent:
+      type: object
+      properties:
+        log_id:
+          type: integer
+          example: 12345
+        status:
+          type: string
+          enum: [present, late, absent]
+          example: "present"
+        tap_time:
+          type: string
+          format: date-time
+          example: "2025-01-15T08:02:00.000Z"
+        recorded_by:
+          type: string
+          example: "rfid"
+        user_id:
+          type: integer
+          example: 10
+        student_id:
+          type: string
+          example: "25-A-12345"
+        full_name:
+          type: string
+          example: "Juan Dela Cruz"
+        is_booted:
+          type: boolean
+          example: false
+
+    # ========== NOTIFICATION SCHEMAS ==========
+    Notification:
+      type: object
+      properties:
+        notification_id:
+          type: integer
+          example: 100
+        user_id:
+          type: integer
+          example: 10
+        title:
+          type: string
+          example: "✅ Attendance Recorded — EDUC101"
+        message:
+          type: string
+          example: "You were marked PRESENT for The Teaching Profession (BSED-1A) at 08:02 AM on Monday."
+        type:
+          type: string
+          enum: [info, absent, late, success, present]
+          example: "present"
+        is_read:
+          type: boolean
+          example: false
+        created_at:
+          type: string
+          format: date-time
+          example: "2025-01-15T08:02:00.000Z"
+
+    # ========== AUDIT LOG SCHEMAS ==========
+    AuditLog:
+      type: object
+      properties:
+        audit_id:
+          type: integer
+          example: 1
+        user_id:
+          type: integer
+          nullable: true
+          example: 1
+        user_name:
+          type: string
+          nullable: true
+          example: "System Admin"
+        action:
+          type: string
+          example: "login"
+        table_name:
+          type: string
+          nullable: true
+          example: "users"
+        record_id:
+          type: integer
+          nullable: true
+          example: 10
+        details:
+          type: object
+          nullable: true
+        ip_address:
+          type: string
+          nullable: true
+          example: "192.168.1.1"
+        created_at:
+          type: string
+          format: date-time
+          example: "2025-01-15T08:00:00.000Z"
+
+    # ========== CONFLICT SCHEMAS ==========
+    ConflictCheckResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        has_conflict:
+          type: boolean
+          example: true
+        conflicts:
+          type: array
+          items:
+            type: object
+            properties:
+              schedule_id:
+                type: integer
+                example: 2
+              day_of_week:
+                type: string
+                example: "Monday"
+              start_time:
+                type: string
+                example: "08:00:00"
+              end_time:
+                type: string
+                example: "10:00:00"
+              subject_name:
+                type: string
+                example: "Child and Adolescent Learners"
+              section_name:
+                type: string
+                example: "BSED-1B"
+              faculty_name:
+                type: string
+                example: "Jane Smith"
+
+security:
+  - bearerAuth: []
+
+paths:
+  # ============================================================
+  # 1. AUTHENTICATION ENDPOINTS
+  # ============================================================
+  /auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: Login to the system
+      description: Authenticates a user and returns a JWT token
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Missing required fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Account pending or inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-code-samples:
+        - lang: curl
+          source: |
+            curl -X POST http://localhost:3000/api/auth/login \
+              -H "Content-Type: application/json" \
+              -d '{"student_id":"ADMIN-001","password":"Earl123"}'
+
+  /auth/register:
+    post:
+      tags:
+        - Authentication
+      summary: Register a new user
+      description: Registers a new student or instructor account (pending admin approval)
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Registration successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: "Registration successful! Your account is pending admin approval."
+                  user_id:
+                    type: integer
+                    example: 10
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Student ID or email already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/logout:
+    post:
+      tags:
+        - Authentication
+      summary: Logout from the system
+      description: Invalidates the current session (client should discard token)
+      operationId: logout
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Logout successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: "Logged out successfully."
+
+  # ============================================================
+  # 2. RFID ENDPOINTS
+  # ============================================================
+  /rfid/tap:
+    post:
+      tags:
+        - RFID
+      summary: Process RFID card tap
+      description: Records attendance for a student/faculty tapping an RFID card at a reader
+      operationId: processTap
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RFIDTapRequest'
+      responses:
+        '200':
+          description: Attendance recorded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RFIDTapResponse'
+        '400':
+          description: Missing required fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Weekend access restricted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Card not recognized or no active class
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Duplicate tap already recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ============================================================
+  # 3. STUDENT PORTAL ENDPOINTS
+  # ============================================================
+  /student/profile:
+    get:
+      tags:
+        - Student Portal
+      summary: Get student profile
+      description: Returns the authenticated student's profile information
+      operationId: getStudentProfile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profile retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  profile:
+                    type: object
+                    properties:
+                      user_id:
+                        type: integer
+                      student_id:
+                        type: string
+                      first_name:
+                        type: string
+                      last_name:
+                        type: string
+                      email:
+                        type: string
+                      role:
+                        type: string
+                      card_uid:
+                        type: string
+                        nullable: true
+                      status:
+                        type: string
+        '401':
+          description: Unauthorized
+        '403':
+          description: Student access required
+
+  /student/stats:
+    get:
+      tags:
+        - Student Portal
+      summary: Get student attendance statistics
+      description: Returns attendance summary and subject breakdown for the authenticated student
+      operationId: getStudentStats
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Statistics retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  stats:
+                    $ref: '#/components/schemas/StudentStats'
+                  by_subject:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SubjectBreakdown'
+
+  /student/attendance:
+    get:
+      tags:
+        - Student Portal
+      summary: Get student attendance history
+      description: Returns paginated attendance logs for the authenticated student
+      operationId: getStudentAttendance
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 30
+            maximum: 100
+          description: Number of records to return
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+          description: Number of records to skip
+      responses:
+        '200':
+          description: Attendance history retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  attendance:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AttendanceLog'
+
+  /student/notifications:
+    get:
+      tags:
+        - Student Portal
+      summary: Get student notifications
+      description: Returns notifications for the authenticated student and marks them as read
+      operationId: getStudentNotifications
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Notifications retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  notifications:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+                  unread:
+                    type: integer
+                    example: 0
+
+  # ============================================================
+  # 4. FACULTY PORTAL ENDPOINTS
+  # ============================================================
+  /faculty/classes:
+    get:
+      tags:
+        - Faculty Portal
+      summary: Get faculty's assigned classes
+      description: Returns all classes assigned to the authenticated faculty member
+      operationId: getFacultyClasses
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Classes retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  classes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        schedule_id:
+                          type: integer
+                        subject_name:
+                          type: string
+                        subject_code:
+                          type: string
+                        section_name:
+                          type: string
+                        day_of_week:
+                          type: string
+                        start_time:
+                          type: string
+                        end_time:
+                          type: string
+                        location:
+                          type: string
+                        enrolled_count:
+                          type: integer
+                        present_today:
+                          type: integer
+                        late_today:
+                          type: integer
+                  today_stats:
+                    type: object
+                    properties:
+                      present_today:
+                        type: integer
+                      late_today:
+                        type: integer
+
+  /faculty/attendance:
+    get:
+      tags:
+        - Faculty Portal
+      summary: Get attendance for a specific class
+      description: Returns attendance logs and enrolled students for a schedule
+      operationId: getFacultyAttendance
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: schedule_id
+          in: query
+          required: true
+          schema:
+            type: integer
+          description: Schedule ID to fetch attendance for
+      responses:
+        '200':
+          description: Attendance retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  logs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AttendanceLog'
+                  enrolled:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        user_id:
+                          type: integer
+                        student_id:
+                          type: string
+                        first_name:
+                          type: string
+                        last_name:
+                          type: string
+                        card_uid:
+                          type: string
+                          nullable: true
+        '403':
+          description: Unauthorized access to this schedule
+
+  /faculty/manual-mark:
+    post:
+      tags:
+        - Faculty Portal
+      summary: Manually mark student attendance
+      description: Allows faculty to manually override attendance status for a student
+      operationId: manualMark
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - student_id
+                - schedule_id
+              properties:
+                student_id:
+                  type: integer
+                  description: User ID of the student
+                  example: 10
+                schedule_id:
+                  type: integer
+                  description: Schedule ID of the class
+                  example: 1
+                status:
+                  type: string
+                  enum: [present, late, absent]
+                  default: present
+                  example: "present"
+      responses:
+        '200':
+          description: Attendance updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+        '400':
+          description: Missing required fields
+        '403':
+          description: Unauthorized access to this schedule
+
+  # ============================================================
+  # 5. ADMIN PORTAL ENDPOINTS
+  # ============================================================
+  /admin/stats:
+    get:
+      tags:
+        - Admin Portal
+      summary: Get dashboard statistics
+      description: Returns aggregate statistics for the admin dashboard
+      operationId: getAdminStats
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Date to get stats for (defaults to today)
+      responses:
+        '200':
+          description: Statistics retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  stats:
+                    $ref: '#/components/schemas/DashboardStats'
+                  weekly:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date:
+                          type: string
+                        present:
+                          type: integer
+                        late:
+                          type: integer
+                        absent:
+                          type: integer
+
+  /admin/logs:
+    get:
+      tags:
+        - Admin Portal
+      summary: Get attendance logs
+      description: Returns paginated attendance logs for a specific date
+      operationId: getAdminLogs
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Date to fetch logs for
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: Logs retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  logs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AttendanceLog'
+                  total:
+                    type: integer
+
+  /admin/students:
+    get:
+      tags:
+        - Admin Portal
+      summary: Get active students list
+      description: Returns paginated list of active students
+      operationId: getActiveStudents
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: Search by name or student ID
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: Students retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  students:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        user_id:
+                          type: integer
+                        student_id:
+                          type: string
+                        first_name:
+                          type: string
+                        last_name:
+                          type: string
+                        email:
+                          type: string
+                        gender:
+                          type: string
+                        contact_no:
+                          type: string
+                        is_active:
+                          type: boolean
+                        status:
+                          type: string
+                        card_uid:
+                          type: string
+                          nullable: true
+
+  /admin/pending-students:
+    get:
+      tags:
+        - Admin Portal
+      summary: Get pending students
+      description: Returns students awaiting RFID card assignment
+      operationId: getPendingStudents
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: Search by name or student ID
+      responses:
+        '200':
+          description: Pending students retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  students:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        user_id:
+                          type: integer
+                        student_id:
+                          type: string
+                        first_name:
+                          type: string
+                        last_name:
+                          type: string
+                        email:
+                          type: string
+                        status:
+                          type: string
+                        created_at:
+                          type: string
+                  pending_count:
+                    type: integer
+
+  /admin/assign-uid:
+    post:
+      tags:
+        - Admin Portal
+      summary: Assign RFID card to student
+      description: Assigns an RFID card UID
